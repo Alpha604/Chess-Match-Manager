@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Gestion Matchs - Single File</title>
+  <style>
+    /* Palette bleutée moderne */
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#98a8c3; --accent:#3b82f6; --accent-2:#0ea5e9; --glass: rgba(255,255,255,0.03);
+      --success:#16a34a; --danger:#ef4444; --warn:#f59e0b; --info:#0284c7; --white:#e6eef8;
+      --radius:12px; --glass-2: rgba(255,255,255,0.02);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071025 0%, #081628 60%);color:var(--white)}
+    .app{display:grid;grid-template-columns:280px 1fr;gap:20px;padding:28px;height:100vh;box-sizing:border-box}
+
+    /* SIDEBAR */
+    nav.sidebar{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:var(--radius);padding:18px;box-shadow: 0 8px 30px rgba(2,6,23,0.6)}
+    .brand{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+    .logo{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 6px 18px rgba(59,130,246,0.18)}
+    .brand h1{font-size:16px;margin:0}
+    .nav-list{margin-top:8px}
+    .nav-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;color:var(--muted);cursor:pointer}
+    .nav-item:hover{background:var(--glass);color:var(--white)}
+    .nav-item.active{background:linear-gradient(90deg, rgba(59,130,246,0.12), rgba(14,165,233,0.06));color:var(--white)}
+
+    /* Top area & header */
+    header.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+    .top-left{display:flex;gap:12px;align-items:center}
+    .session-timer{background:var(--glass);padding:8px 12px;border-radius:999px;display:flex;gap:8px;align-items:center;font-size:13px}
+    .battery{display:flex;gap:6px;align-items:center;font-size:13px}
+    .btn{background:linear-gradient(180deg,var(--accent),var(--accent-2));border:none;padding:8px 12px;border-radius:10px;color:white;cursor:pointer}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+
+    main.card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:var(--radius);padding:18px;box-shadow:0 10px 40px rgba(2,6,23,0.6);height:calc(100vh - 56px);overflow:auto}
+
+    /* Buttons area center */
+    .actions{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+    .big-btn{min-width:160px;padding:12px 16px;border-radius:12px;background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.04);display:flex;flex-direction:column;gap:6px;cursor:pointer}
+    .big-btn strong{font-size:14px}
+    .card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+
+    /* Players list */
+    .players{display:flex;flex-direction:column;gap:8px}
+    .player{display:flex;align-items:center;gap:12px;padding:10px;border-radius:10px;background:var(--glass-2)}
+    .avatar{width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,#0b213a,#062137);display:grid;place-items:center;color:var(--white);font-weight:600}
+    .player .meta{flex:1}
+    .cert{width:18px;height:18px}
+
+    /* Modal & forms */
+    .modal-back{position:fixed;inset:0;background:rgba(2,6,23,0.6);display:none;align-items:center;justify-content:center}
+    .modal{background:linear-gradient(180deg,#071428,#08182a);border-radius:12px;padding:16px;width:720px;max-width:94%;box-shadow:0 18px 60px rgba(2,6,23,0.8)}
+    label{display:block;font-size:13px;color:var(--muted);margin:8px 0 6px}
+    input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--white);box-sizing:border-box}
+    .controls{display:flex;gap:8px;margin-top:12px}
+    .mini{padding:8px 10px;font-size:13px}
+
+    /* sessions list and small charts */
+    .sessions-list{display:flex;flex-direction:column;gap:10px}
+    .session-row{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:10px;background:rgba(255,255,255,0.01)}
+
+    /* Notifications */
+    .toasts{position:fixed;right:20px;top:20px;display:flex;flex-direction:column;gap:10px;z-index:60}
+    .toast{min-width:240px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);box-shadow:0 6px 20px rgba(2,6,23,0.6);display:flex;gap:10px;align-items:center}
+    .toast.info{border-left:4px solid var(--info)}
+    .toast.success{border-left:4px solid var(--success)}
+    .toast.alert{border-left:4px solid var(--warn)}
+    .toast.error{border-left:4px solid var(--danger)}
+
+    /* small responsive tweaks */
+    @media (max-width:900px){.app{grid-template-columns:1fr;}}
+
+    /* Login overlay */
+    .login-screen{position:fixed;inset:0;background:linear-gradient(180deg,#061021, #071427);display:grid;place-items:center;padding:20px}
+    .login-card{width:720px;max-width:100%;background:linear-gradient(180deg,#071428,#08182a);padding:20px;border-radius:14px;box-shadow:0 12px 60px rgba(2,6,23,0.8)}
+    .login-grid{display:grid;grid-template-columns:1fr 320px;gap:18px}
+    .small-muted{font-size:13px;color:var(--muted)}
+    .danger{color:var(--danger)}
+
+    .chip{display:inline-flex;gap:6px;align-items:center;padding:6px 8px;border-radius:999px;background:rgba(255,255,255,0.02);font-size:13px}
+
+    /* player detail */
+    .profile{display:flex;gap:18px;align-items:flex-start}
+    .progress-bar{height:18px;border-radius:999px;background:rgba(255,255,255,0.04);overflow:hidden}
+    .progress-seg{height:100%;float:left}
+
+  </style>
+</head>
+<body>
+
+<div class="login-screen" id="loginScreen">
+  <div class="login-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <div>
+        <div class="brand"><div class="logo">GM</div><div><h1>Gestion Matchs</h1><div class="small-muted">Version single-file — local only</div></div></div>
+      </div>
+      <div>
+        <div class="chip">Mode offline</div>
+      </div>
+    </div>
+
+    <div class="login-grid">
+      <div>
+        <h2 style="margin:0 0 6px 0">Connexion / Création de compte</h2>
+        <div class="small-muted">Entrez un identifiant et mot de passe. Créez un compte ou connectez-vous.</div>
+
+        <div style="margin-top:12px">
+          <label>ID</label>
+          <input id="inpId" placeholder="ex: romeo" />
+          <label>Mot de passe</label>
+          <input id="inpPwd" type="password" placeholder="Mot de passe" />
+          <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+            <button class="btn" id="btnLogin">Se connecter</button>
+            <button class="btn ghost" id="btnCreate">Créer un compte</button>
+            <button class="btn ghost" id="btnAdminLogin">Connexion ADM</button>
+          </div>
+          <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+            <input type="checkbox" id="rememberMe" checked/> <label for="rememberMe" class="small-muted">Se souvenir</label>
+            <div style="flex:1"></div>
+            <button id="btnDemo" class="btn ghost mini">Compte démo</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="background:var(--glass);padding:12px;border-radius:10px">
+        <h3 style="margin:0 0 6px 0">Rôles & permissions</h3>
+        <div class="small-muted">ADM peut certifier/supprimer des joueurs et réinitialiser les données.</div>
+        <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:12px 0">
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div class="chip">✔ Comptes locaux (stockés sur votre navigateur)</div>
+          <div class="chip">✔ Session persistante 1 heure</div>
+          <div class="chip">✔ Notifications empilées</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="app" style="display:none" id="app">
+  <nav class="sidebar">
+    <div class="brand"><div class="logo">GM</div><div><h1 id="brandName">Mon Empereur</h1><div class="small-muted" id="roleLabel">Invité</div></div></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+      <div class="session-timer" title="Temps restant de la session" id="sessionTimer">Session: 60:00</div>
+      <div class="battery" id="batteryBox">🔋 --%</div>
+    </div>
+
+    <div class="nav-list">
+      <div class="nav-item active" data-view="home">Accueil</div>
+      <div class="nav-item" data-view="players">Joueurs</div>
+      <div class="nav-item" data-view="account">Infos compte</div>
+      <div class="nav-item" data-view="stats">Stats générale</div>
+      <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:12px 0">
+      <div style="display:flex;gap:8px;margin-top:6px"><button id="btnSettings" class="btn ghost mini">Paramètres</button><button id="btnLogout" class="btn mini">Déconnexion</button></div>
+    </div>
+  </nav>
+
+  <main class="card">
+    <header class="top">
+      <div class="top-left">
+        <h2 style="margin:0">Tableau de bord</h2>
+        <div class="small-muted" style="margin-left:8px">Bienvenue — gérez vos sessions, matchs et tournois</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <div id="connInfo" class="small-muted">Connecté en tant que <strong id="connUser">-</strong></div>
+      </div>
+    </header>
+
+    <section class="actions">
+      <div class="big-btn" id="btnSessionReport"><strong>Rapport de Session</strong><span class="small-muted">Entrer points / parties</span></div>
+      <div class="big-btn" id="btnMatchReport"><strong>Rapport de Match</strong><span class="small-muted">Rapport détaillé par partie</span></div>
+      <div class="big-btn" id="btnTournoiReport"><strong>Rapport de Tournoi</strong><span class="small-muted">Créer / gérer tournois</span></div>
+      <div class="big-btn" id="btnCreatePlayer"><strong>Créer un joueur</strong><span class="small-muted">Ajouter un nouveau joueur</span></div>
+    </section>
+
+    <section style="display:grid;grid-template-columns:2fr 1fr;gap:12px">
+      <div>
+        <div style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center">
+          <h3 style="margin:0">Dernières sessions</h3>
+          <div class="small-muted">Historique local</div>
+        </div>
+        <div class="sessions-list" id="sessionsList">
+          <!-- sessions injected -->
+        </div>
+      </div>
+
+      <aside>
+        <h3 style="margin:0 0 8px 0">Joueurs</h3>
+        <div class="players" id="playersList"></div>
+      </aside>
+    </section>
+
+    <section style="margin-top:12px">
+      <h3 style="margin:0 0 8px 0">Aperçu rapide</h3>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div style="padding:12px;border-radius:12px;background:var(--glass);min-width:180px">Total joueurs: <strong id="totalPlayers">0</strong></div>
+        <div style="padding:12px;border-radius:12px;background:var(--glass);min-width:180px">Sessions: <strong id="totalSessions">0</strong></div>
+        <div style="padding:12px;border-radius:12px;background:var(--glass);min-width:180px">Parties totales: <strong id="totalGames">0</strong></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- Modals -->
+<div class="modal-back" id="modalBack">
+  <div class="modal" id="modalContent"></div>
+</div>
+
+<!-- Notifications -->
+<div class="toasts" id="toasts"></div>
+
+<script>
+/* ------- Utilities & storage ------- */
+const DB = {
+  usersKey: 'gm_users_v1',
+  playersKey: 'gm_players_v1',
+  sessionsKey: 'gm_sessions_v1',
+  activeSessionKey: 'gm_active_v1'
+}
+function read(key){try{return JSON.parse(localStorage.getItem(key)||'null')}catch(e){return null}}
+function write(key,val){localStorage.setItem(key,JSON.stringify(val))}
+function notify(txt,type='info',ttl=2000){const box=document.getElementById('toasts');const t=document.createElement('div');t.className='toast '+type;t.innerHTML=`<div style="width:10px"></div><div style="flex:1">${txt}</div><div style="opacity:0.44;font-size:12px">${new Date().toLocaleTimeString()}</div>`;box.prepend(t);setTimeout(()=>{t.style.opacity=0;setTimeout(()=>t.remove(),220)},ttl)}
+
+/* Default demo user data if none */
+if(!read(DB.usersKey)){
+  const adminPwd = 'adm!pass' // default admin password (local only)
+  write(DB.usersKey,[{id:'admin',pwd:adminPwd,role:'adm',approved:true},{id:'demo',pwd:'demo',role:'user',approved:true}])
+}
+if(!read(DB.playersKey)) write(DB.playersKey,[])
+if(!read(DB.sessionsKey)) write(DB.sessionsKey,[])
+
+/* ------- Login / Session handling (1h) ------- */
+let currentUser = null; // {id,role}
+const loginScreen = document.getElementById('loginScreen');
+const app = document.getElementById('app');
+
+function buildToastTypes(){/* no-op placeholder */}
+
+function showApp(){loginScreen.style.display='none';app.style.display='grid';document.getElementById('connUser').innerText=currentUser.id;document.getElementById('brandName').innerText=currentUser.id;document.getElementById('roleLabel').innerText=currentUser.role==='adm'?'Administrateur':'Utilisateur';}
+
+function setActiveSession(userId,ttlMs=60*60*1000){const expiry=Date.now()+ttlMs;write(DB.activeSessionKey,{id:userId,expiry});updateSessionTimer();}
+function clearActiveSession(){localStorage.removeItem(DB.activeSessionKey);currentUser=null;}
+
+function tryRestoreSession(){const s=read(DB.activeSessionKey);if(s && s.expiry>Date.now()){const users=read(DB.usersKey)||[];const u=users.find(x=>x.id===s.id);if(u){currentUser={id:u.id,role:u.role};showApp();startSessionTimeout();return true}}return false}
+
+function startSessionTimeout(){updateSessionTimer();sessionTickInterval = setInterval(updateSessionTimer,1000)}
+let sessionTickInterval=null;
+function updateSessionTimer(){const s=read(DB.activeSessionKey);if(!s){document.getElementById('sessionTimer').innerText='Session: --';return}
+  const left = Math.max(0, s.expiry - Date.now());const mm = Math.floor(left/60000);const ss = Math.floor((left%60000)/1000).toString().padStart(2,'0');document.getElementById('sessionTimer').innerText=`Session: ${mm}:${ss}`;
+  if(left<=0){notify('Session expirée — reconnectez-vous','alert',3000);logout();}
+}
+
+/* Login UI handlers */
+document.getElementById('btnCreate').onclick=()=>{
+  const id=document.getElementById('inpId').value.trim();const pwd=document.getElementById('inpPwd').value.trim();if(!id||!pwd){notify('ID et mot de passe requis','error');return}
+  const users=read(DB.usersKey)||[];if(users.find(u=>u.id===id)){notify('Cet ID existe déjà','error');return}
+  users.push({id, pwd, role:'user', approved:false});write(DB.usersKey,users);notify('Compte créé — en attente d\'approbation (ADM)','success');}
+
+document.getElementById('btnLogin').onclick=()=>{
+  const id=document.getElementById('inpId').value.trim();const pwd=document.getElementById('inpPwd').value.trim();if(!id||!pwd){notify('ID et mot de passe requis','error');return}
+  const users=read(DB.usersKey)||[];const u=users.find(x=>x.id===id && x.pwd===pwd);if(!u){notify('Identifiants invalides','error');return}
+  if(!u.approved){notify('Compte non approuvé par ADM','alert');}
+  currentUser={id:u.id,role:u.role};setActiveSession(u.id);showApp();loadPlayers();renderOverview();notify('Connecté');}
+
+// Admin quick login
+document.getElementById('btnAdminLogin').onclick=()=>{
+  const id=prompt('Identifiant ADM');const pwd=prompt('Mot de passe ADM');const users=read(DB.usersKey)||[];const u=users.find(x=>x.id===id && x.pwd===pwd && x.role==='adm');if(!u){notify('Identifiants ADM invalides','error');return}currentUser={id:u.id,role:u.role};setActiveSession(u.id);showApp();loadPlayers();renderOverview();notify('Connecté en tant qu\'ADM','success')}
+
+// demo
+document.getElementById('btnDemo').onclick=()=>{document.getElementById('inpId').value='demo';document.getElementById('inpPwd').value='demo';document.getElementById('btnLogin').click()}
+
+// restore session automatically if present
+tryRestoreSession();
+
+/* Logout and settings */
+document.getElementById('btnLogout').onclick=logout;
+function logout(){clearInterval(sessionTickInterval);clearActiveSession();app.style.display='none';loginScreen.style.display='grid';notify('Déconnecté','info');}
+
+// Settings
+const modalBack = document.getElementById('modalBack');const modalContent = document.getElementById('modalContent');
+function openModal(html){modalContent.innerHTML = html; modalBack.style.display='flex';}
+function closeModal(){modalBack.style.display='none';modalContent.innerHTML='';}
+modalBack.onclick=(e)=>{if(e.target===modalBack) closeModal();}
+
+document.getElementById('btnSettings').onclick=()=>{
+  openModal(`<h3>Paramètres</h3><label>Thème</label><select id="optTheme"><option value="blue">Bleu</option><option value="dark">Sombre</option></select><label>Son</label><select id="optSound"><option>Activé</option><option>Désactivé</option></select><label>Préférences</label><textarea id="optPrefs" rows="3" placeholder="JSON libre (local)"></textarea><div style="display:flex;gap:8px;margin-top:12px"><button class='btn' id='saveSettings'>Enregistrer</button><button class='btn ghost' id='resetAll'>RESET GÉNÉRAL</button></div>`);
+  document.getElementById('saveSettings').onclick=()=>{notify('Paramètres enregistrés','success');closeModal()};
+  document.getElementById('resetAll').onclick=()=>{
+    if(currentUser?.role!=='adm'){notify('Action réservée aux ADM','error');return}
+    const admPwd = prompt('Confirmer mot de passe ADM');const users=read(DB.usersKey)||[];const adm = users.find(u=>u.role==='adm' && u.id===currentUser.id);if(!adm || adm.pwd!==admPwd){notify('Mot de passe ADM invalide','error');return}
+    if(confirm('Suppression de toutes les données locale? (IRRÉVERSIBLE)')){localStorage.removeItem(DB.playersKey);localStorage.removeItem(DB.sessionsKey);write(DB.playersKey,[]);write(DB.sessionsKey,[]);notify('Données réinitialisées','success');closeModal();renderOverview();loadPlayers();}
+  }
+}
+
+/* ------- Players management ------- */
+function loadPlayers(){const arr=read(DB.playersKey)||[];const list=document.getElementById('playersList');list.innerHTML='';arr.forEach(p=>{
+  const el=document.createElement('div');el.className='player';el.innerHTML=`<div class='avatar'>${p.id.slice(0,2).toUpperCase()}</div><div class='meta'><div style='display:flex;gap:8px;align-items:center'><strong>${p.id}</strong>${p.approved?`<svg class='cert' viewBox='0 0 24 24'><path fill='none' stroke='white' stroke-width='1.6' d='M12 2l2.6 5.3L20 8l-4 3.5L17 20l-5-2.6L7 20l1-8.5L4 8l5.4-.7z'/></svg>`:''}</div><div class='small-muted'>${p.note||''}</div></div><div><button class='btn ghost mini' data-id='${p.id}' data-action='view'>Voir</button> <button class='btn ghost mini' data-id='${p.id}' data-action='cert'>Cert</button> <button class='btn ghost mini' data-id='${p.id}' data-action='del'>Suppr</button></div>`;
+  list.appendChild(el);
+})
+  // attach handlers
+  list.querySelectorAll('button').forEach(b=>b.onclick=(e)=>{const id=b.dataset.id;const act=b.dataset.action; if(act==='view') openPlayerView(id); if(act==='del'){if(currentUser.role!=='adm'){notify('Réservé aux ADM','error');return} if(confirm('Supprimer ce joueur?')){deletePlayer(id);}} if(act==='cert'){if(currentUser.role!=='adm'){notify('Réservé aux ADM','error');return} toggleCert(id);} })
+  document.getElementById('totalPlayers').innerText = (read(DB.playersKey)||[]).length;
+}
+
+function createPlayer(id,note){const arr=read(DB.playersKey)||[]; if(arr.find(x=>x.id===id)){notify('Joueur existe déjà','error');return false} arr.push({id,approved:false,note}); write(DB.playersKey,arr);notify('Joueur créé (en attente approbation)','success'); loadPlayers(); return true}
+function deletePlayer(id){let arr=read(DB.playersKey)||[];arr=arr.filter(x=>x.id!==id);write(DB.playersKey,arr);notify('Joueur supprimé','success');loadPlayers();}
+function toggleCert(id){let arr=read(DB.playersKey)||[];const p=arr.find(x=>x.id===id);if(!p)return; p.approved=!p.approved;write(DB.playersKey,arr);notify(p.approved? 'Joueur certifié':'Certification retirée','info');loadPlayers();}
+
+// Create player modal
+document.getElementById('btnCreatePlayer').onclick=()=>{
+  openModal(`<h3>Créer un joueur</h3><label>ID joueur</label><input id='newPlayerId' /><label>Note</label><input id='newPlayerNote' /><div style='display:flex;gap:8px;margin-top:10px'><button class='btn' id='savePlayer'>Créer</button><button class='btn ghost' id='cancelPlayer'>Annuler</button></div>`);
+  document.getElementById('savePlayer').onclick=()=>{const id=document.getElementById('newPlayerId').value.trim();const note=document.getElementById('newPlayerNote').value.trim();if(!id){notify('ID requis','error');return} if(createPlayer(id,note)){closeModal()}};
+  document.getElementById('cancelPlayer').onclick=closeModal;
+}
+
+/* ------- Sessions / Reports ------- */
+function openSessionReport(){const players=read(DB.playersKey)||[];const options = players.map(p=>`<option value="${p.id}">${p.id}${p.approved?' ✓':''}</option>`).join('');
+  openModal(`<h3>Rapport de session</h3>
+    <label>Choisir adversaire</label>
+    <select id='selOpponent'><option value='__me'>Moi</option>${options}</select>
+    <label>Jeu</label>
+    <select id='selGame'><option>Echecs</option><option>Go</option><option>League of Legends</option><option>Valorant</option><option>Autre</option></select>
+    <label>Cadence (si Echecs)</label>
+    <select id='selCadence'><option>Tout</option><option>10 min</option><option>5 min</option><option>5 + 5</option><option>15 min</option><option>Bullet</option></select>
+    <div style='margin-top:8px'>
+      <div id='gamesContainer'></div>
+      <div style='margin-top:8px'><button class='btn' id='addGame'>+ Ajouter une partie</button> <span class='small-muted'>max 15</span></div>
+    </div>
+    <div style='display:flex;gap:8px;margin-top:12px'><button class='btn' id='saveSession'>Enregistrer</button><button class='btn ghost' id='cancelSession'>Annuler</button></div>
+  `);
+  const container=document.getElementById('gamesContainer');let gameCount=0;function addGameRow(){if(gameCount>=15){notify('Max 15 parties','error');return}gameCount++;const idx=gameCount;const row=document.createElement('div');row.style.display='flex';row.style.gap='8px';row.style.marginTop='8px';row.innerHTML=`<div style='flex:1'><strong>Partie ${idx}</strong></div><div><button class='btn ghost mini' data-val='me'>Victoire (moi)</button> <button class='btn ghost mini' data-val='draw'>Nul</button> <button class='btn ghost mini' data-val='opp'>Victoire (lui)</button></div><div><button class='btn ghost mini' data-remove>Retirer</button></div>`;container.appendChild(row);
+    row.querySelector('[data-remove]').onclick=()=>{row.remove();gameCount--;};
+}
+  document.getElementById('addGame').onclick=addGameRow;addGameRow();
+  document.getElementById('cancelSession').onclick=closeModal;
+  document.getElementById('saveSession').onclick=()=>{
+    // collect data
+    const opp = document.getElementById('selOpponent').value;const game=document.getElementById('selGame').value;const cadence=document.getElementById('selCadence').value;
+    // calculate points by counting buttons states
+    const rows = container.querySelectorAll('div');let mePoints=0,oppPoints=0,meWins=0,oppWins=0,draws=0;
+    rows.forEach(r=>{
+      const btns = r.querySelectorAll('button[data-val]'); // state inferred by which was clicked last? We'll detect via class active
+      let chosen=null;btns.forEach(b=>{if(b.classList.contains('active')) chosen=b.dataset.val});
+      // fallback: none => skip
+      if(!chosen) return;
+      if(chosen==='me'){mePoints+=1;meWins++;oppWins+=0}
+      if(chosen==='opp'){oppPoints+=1;oppWins++;}
+      if(chosen==='draw'){mePoints+=0.5;oppPoints+=0.5;draws++;}
+    });
+    // If no button states, fallback: compute from counts of buttons with data-val? We'll ensure button toggles
+
+    const session = {id: 's_'+Date.now(), user: currentUser.id, opponent: opp, game, cadence, created: Date.now(), mePoints, oppPoints, meWins, oppWins, draws, games: []}
+    // save
+    const arr = read(DB.sessionsKey)||[];arr.unshift(session);write(DB.sessionsKey,arr);notify('Session enregistrée','success');closeModal();renderOverview();}
+
+  // make buttons toggle active when clicked
+  modalContent.addEventListener('click',function(e){if(e.target && e.target.dataset && e.target.dataset.val){const btns = e.target.parentElement.querySelectorAll('[data-val]');btns.forEach(b=>b.classList.remove('active'));e.target.classList.add('active')}}, {capture:true, once:false})
+}
+
+document.getElementById('btnSessionReport').onclick=openSessionReport;
+
+/* ------- Player detail view ------- */
+function openPlayerView(id){const players=read(DB.playersKey)||[];const p=players.find(x=>x.id===id);if(!p){notify('Joueur introuvable','error');return}
+  // compute stats vs this player
+  const sessions=read(DB.sessionsKey)||[];const vs = sessions.filter(s=> (s.opponent===id && s.user===currentUser.id) || (s.opponent==='__me' && s.user===id) || (s.user===currentUser.id && s.opponent===id));
+  let played=0, meWins=0, oppWins=0, draws=0; vs.forEach(s=>{played += (s.meWins + s.oppWins + s.draws); meWins += s.meWins; oppWins += s.oppWins; draws += s.draws});
+  const totalGames = Math.max(1, meWins+oppWins+draws);
+  const percWin = Math.round((meWins/totalGames)*100); const percDraw=Math.round((draws/totalGames)*100); const percLoss=Math.round((oppWins/totalGames)*100);
+  openModal(`<h3>Profil: ${p.id} ${p.approved?'<span class="small-muted">(certifié)</span>':''}</h3>
+    <div class='profile'><div style='min-width:120px'><div class='avatar' style='width:120px;height:120px;font-size:32px'>${p.id.slice(0,2).toUpperCase()}</div></div>
+    <div style='flex:1'><div style='display:flex;justify-content:space-between;align-items:center'><div><h4 style='margin:0'>${p.id}</h4><div class='small-muted'>Note: ${p.note||'-'}</div></div><div style='text-align:right'><div class='small-muted'>Total contre vous</div><strong>${totalGames}</strong></div></div>
+    <div style='margin-top:12px'>
+      <label>Répartition</label>
+      <div class='progress-bar' aria-hidden><div class='progress-seg' style='width:${percWin}%;background:var(--success)'></div><div class='progress-seg' style='width:${percDraw}%;background:rgba(255,255,255,0.08)'></div><div class='progress-seg' style='width:${percLoss}%;background:var(--danger)'></div></div>
+      <div style='display:flex;gap:12px;margin-top:8px'><div class='chip'>${percWin}% Victoires</div><div class='chip'>${percDraw}% Nuls</div><div class='chip'>${percLoss}% Défaites</div></div>
+    </div>
+    </div></div>
+    <div style='margin-top:12px'>
+      <h4 style='margin:0 0 6px 0'>Sessions vs ${p.id}</h4>
+      <div class='small-muted'>Dernières sessions listées</div>
+      <div style='margin-top:8px'>${vs.slice(0,10).map(s=>`<div style='padding:8px;border-radius:8px;background:rgba(255,255,255,0.01);margin-top:6px'><strong>${new Date(s.created).toLocaleString()}</strong> — ${s.game} — ${s.mePoints} / ${s.oppPoints}</div>`).join('')||'<div class="small-muted">Aucune session</div>'}</div>
+    </div>
+  `);
+}
+
+/* ------- Render overview / sessions list ------- */
+function renderOverview(){const sessions = read(DB.sessionsKey)||[];const container=document.getElementById('sessionsList');container.innerHTML='';let totalGames=0;
+  sessions.slice(0,20).forEach(s=>{const el=document.createElement('div');el.className='session-row';el.innerHTML=`<div><strong>${new Date(s.created).toLocaleString()}</strong><div class='small-muted'>${s.game} — ${s.cadence}</div></div><div><strong>${s.mePoints} - ${s.oppPoints}</strong></div>`;container.appendChild(el); totalGames += (s.meWins + s.oppWins + s.draws);});
+  document.getElementById('totalSessions').innerText = sessions.length;document.getElementById('totalGames').innerText = totalGames;
+}
+
+/* ------- Match Report & Tournoi placeholders (expandable) ------- */
+document.getElementById('btnMatchReport').onclick=()=>{openModal(`<h3>Rapport de Match</h3><div class='small-muted'>Interface détaillée: (à venir) — création par parties individuelles.</div><div style='display:flex;gap:8px;margin-top:12px'><button class='btn' onclick='closeModal()'>Fermer</button></div>`)}
+
+document.getElementById('btnTournoiReport').onclick=()=>{openModal(`<h3>Rapport de Tournoi</h3><div class='small-muted'>Gestion de tournoi complexe — placeholder. Vous pouvez importer/exporter les sessions pour faire un tournoi.</div><div style='display:flex;gap:8px;margin-top:12px'><button class='btn' onclick='closeModal()'>Fermer</button></div>`)}
+
+/* ------- Attachments: players load and initial render ------- */
+loadPlayers();renderOverview();
+
+/* ------- battery API & session persistence across refresh ---------- */
+async function watchBattery(){try{const bat = await navigator.getBattery();function upd(){const pct=Math.round(bat.level*100);document.getElementById('batteryBox').innerText=`${pct}%`;}
+    upd();bat.addEventListener('levelchange',upd);}catch(e){document.getElementById('batteryBox').innerText='--%';}}
+watchBattery();
+
+/* ------- small UX: nav switching ------- */
+document.querySelectorAll('.nav-item').forEach(it=>it.onclick=()=>{document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));it.classList.add('active');const v=it.dataset.view; // show different views (simple)
+  if(v==='players'){ openPlayersView(); } else if(v==='stats'){ openStatsView(); } else if(v==='account'){ openAccountView(); } else { closeModal(); }
+});
+
+function openPlayersView(){openModal(`<h3>Joueurs</h3><div class='small-muted'>Liste complète</div><div style='margin-top:8px' id='playersFull'></div><div style='display:flex;gap:8px;margin-top:12px'><button class='btn' onclick='closeModal()'>Fermer</button></div>`); const cont=document.getElementById('playersFull'); cont.innerHTML=''; const arr=read(DB.playersKey)||[]; arr.forEach(p=>{const d=document.createElement('div');d.style.padding='10px';d.style.borderRadius='8px';d.style.background='rgba(255,255,255,0.01)';d.style.marginTop='6px';d.innerHTML=`<strong>${p.id}</strong> ${p.approved?'<span class="small-muted">(certifié)</span>':''} <div class='small-muted'>${p.note||''}</div> <div style='margin-top:6px'><button class='btn ghost mini' onclick="openPlayerView('${p.id}')">Voir</button></div>`;cont.appendChild(d)}) }
+
+function openStatsView(){const sessions=read(DB.sessionsKey)||[];let wins=0,loss=0,draws=0,games=0; sessions.forEach(s=>{wins+=s.meWins||0;loss+=s.oppWins||0;draws+=s.draws||0;games+= (s.meWins||0)+(s.oppWins||0)+(s.draws||0)});
+  openModal(`<h3>Stats générale</h3><div class='small-muted'>Vos statistiques (local)</div><div style='margin-top:10px'><div class='chip'>Parties: ${games}</div> <div class='chip'>Victoires: ${wins}</div> <div class='chip'>Nuls: ${draws}</div> <div class='chip'>Défaites: ${loss}</div></div><div style='display:flex;gap:8px;margin-top:12px'><button class='btn' onclick='closeModal()'>Fermer</button></div>`)
+}
+
+function openAccountView(){const users = read(DB.usersKey)||[]; const me = users.find(u=>u.id===currentUser.id); openModal(`<h3>Infos compte</h3><div class='small-muted'>Identifiant: ${me.id}</div><div style='margin-top:8px'><label>Changer mot de passe</label><input id='newPwd' placeholder='Nouveau mot de passe' type='password' /></div><div style='display:flex;gap:8px;margin-top:12px'><button class='btn' id='savePwd'>Enregistrer</button><button class='btn ghost' onclick='closeModal()'>Fermer</button></div>`); document.getElementById('savePwd').onclick=()=>{const np = document.getElementById('newPwd').value.trim(); if(!np){notify('Mot de passe requis','error');return} me.pwd=np; write(DB.usersKey,users); notify('Mot de passe changé','success'); closeModal();}
+}
+
+/* small helper to expose closeModal to html onclicks used above */
+window.closeModal = closeModal;
+
+/* small keyboard feature: Ctrl+R should not logout (session persists because of localStorage) */
+window.addEventListener('storage', (e)=>{ if(e.key===DB.activeSessionKey) tryRestoreSession(); });
+
+/* initial quick tip */
+if(!tryRestoreSession()) notify('Connectez-vous pour commencer','info',2500);
+
+</script>
+</body>
+</html>
